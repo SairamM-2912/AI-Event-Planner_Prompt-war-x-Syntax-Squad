@@ -2,7 +2,7 @@
 name = "agent-trio"
 version = "1.0.0"
 description = "AI-Powered Universal Event Planning & Management Platform"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.14"
 dependencies = [
     "fastapi==0.115.6",
     "uvicorn[standard]==0.34.0",
