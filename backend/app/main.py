@@ -2,10 +2,12 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
+from sqlalchemy import text
 
 from app.api import assistant, auth, events, executions
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
+from app.database.session import engine
 
 settings = get_settings()
 
@@ -34,7 +36,18 @@ app.add_middleware(
 
 @app.get("/health", tags=["System"])
 def health_check():
-    return {"status": "ok", "app": settings.APP_NAME, "env": settings.APP_ENV}
+    db_status = "connected"
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception:
+        db_status = "disconnected"
+    return {
+        "status": "ok" if db_status == "connected" else "degraded",
+        "app": settings.APP_NAME,
+        "env": settings.APP_ENV,
+        "database": db_status,
+    }
 
 
 app.include_router(auth.router, prefix="/api/v1")

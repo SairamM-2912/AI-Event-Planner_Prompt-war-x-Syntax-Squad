@@ -48,6 +48,17 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = True
 
     @property
+    def sqlalchemy_database_url(self) -> str:
+        url = self.DATABASE_URL.strip()
+        if self.APP_ENV.lower() == "production" and url.startswith("sqlite"):
+            raise RuntimeError("SQLite is not permitted when APP_ENV=production. Set DATABASE_URL to PostgreSQL.")
+        if url.startswith("postgres://"):
+            url = "postgresql+psycopg://" + url[len("postgres://"):]
+        elif url.startswith("postgresql://") and "+psycopg" not in url:
+            url = "postgresql+psycopg://" + url[len("postgresql://"):]
+        return url
+
+    @property
     def cors_origins_list(self) -> List[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
 

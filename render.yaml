@@ -1,0 +1,72 @@
+databases:
+  - name: agent-trio-db
+    databaseName: agent_trio
+    user: agent_trio_user
+    plan: free
+
+services:
+  - type: web
+    name: agent-trio-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_NAME
+        value: Agent Trio
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: agent-trio-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "1440"
+      - key: CORS_ORIGINS
+        sync: false
+      - key: BACKEND_PUBLIC_URL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL_MASTERMIND
+        value: gpt-4o
+      - key: OPENAI_MODEL_WORKHORSE
+        value: gpt-4o
+      - key: OPENAI_MODEL_DEVILS_ADVOCATE
+        value: gpt-4o
+      - key: OPENAI_MODEL_ASSISTANT
+        value: gpt-4o-mini
+      - key: N8N_BASE_URL
+        sync: false
+      - key: N8N_WEBHOOK_INIT_URL
+        sync: false
+      - key: N8N_WEBHOOK_MODIFY_URL
+        sync: false
+      - key: N8N_API_KEY
+        sync: false
+      - key: N8N_WEBHOOK_SECRET
+        sync: false
+      - key: SMTP_ENABLED
+        value: "false"
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: SMTP_USE_TLS
+        value: "true"
