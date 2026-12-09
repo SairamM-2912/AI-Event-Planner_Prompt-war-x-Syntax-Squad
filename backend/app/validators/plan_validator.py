@@ -1,8 +1,14 @@
-from datetime import datetime
-from typing import Any, Dict, List, Set
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Set
 
 from app.models.models import Budget, ChecklistItem, Event, Schedule, Task
 from app.schemas.schemas import ValidationIssue, ValidationResultResponse
+
+
+def _utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
 
 
 def _detect_cycle(graph: Dict[str, List[str]]) -> bool:
@@ -38,7 +44,9 @@ def validate_event_plan(
     issues: List[ValidationIssue] = []
 
     # 1. Event date validity
-    if event.event_date and event.end_date and event.end_date < event.event_date:
+    ev_start = _utc(event.event_date)
+    ev_end = _utc(event.end_date)
+    if ev_start and ev_end and ev_end < ev_start:
         issues.append(
             ValidationIssue(
                 code="INVALID_EVENT_DATES",
@@ -90,9 +98,11 @@ def validate_event_plan(
             )
 
     # 3. Schedule start/end times and overlaps
-    sorted_sched = sorted(schedules, key=lambda s: s.start_time)
+    sorted_sched = sorted(schedules, key=lambda s: _utc(s.start_time) or datetime.min.replace(tzinfo=timezone.utc))
     for idx, s in enumerate(sorted_sched):
-        if s.end_time <= s.start_time:
+        s_start = _utc(s.start_time)
+        s_end = _utc(s.end_time)
+        if s_start and s_end and s_end <= s_start:
             issues.append(
                 ValidationIssue(
                     code="INVALID_SCHEDULE_WINDOW",
@@ -103,7 +113,8 @@ def validate_event_plan(
             )
         if idx > 0:
             prev = sorted_sched[idx - 1]
-            if s.start_time < prev.end_time:
+            p_end = _utc(prev.end_time)
+            if s_start and p_end and s_start < p_end:
                 issues.append(
                     ValidationIssue(
                         code="SCHEDULE_OVERLAP",

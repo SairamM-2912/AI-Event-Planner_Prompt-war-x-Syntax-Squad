@@ -42,6 +42,16 @@ app.add_middleware(
 )
 
 
+@app.get("/", tags=["System"])
+def root():
+    return {
+        "app": settings.APP_NAME,
+        "status": "ok",
+        "docs": "/docs",
+        "health": "/health",
+    }
+
+
 @app.get("/health", tags=["System"])
 def health_check():
     db_status = "connected"

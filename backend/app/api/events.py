@@ -43,6 +43,12 @@ from app.validators.plan_validator import validate_event_plan
 router = APIRouter(prefix="/events", tags=["Events"])
 
 
+def _utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+
 @router.get("/dashboard/summary")
 def get_dashboard_summary(
     current_user: User = Depends(get_current_user),
@@ -174,8 +180,8 @@ def update_event(
     db: Session = Depends(get_db),
 ):
     updates = payload.model_dump(exclude_unset=True)
-    new_start = updates.get("event_date", event.event_date)
-    new_end = updates.get("end_date", event.end_date)
+    new_start = _utc(updates.get("event_date", event.event_date))
+    new_end = _utc(updates.get("end_date", event.end_date))
     if new_start and new_end and new_end < new_start:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -268,9 +274,9 @@ def update_schedule(
     if not sched:
         raise HTTPException(status_code=404, detail="Schedule entry not found")
     updates = payload.model_dump(exclude_unset=True)
-    new_start = updates.get("start_time", sched.start_time)
-    new_end = updates.get("end_time", sched.end_time)
-    if new_end <= new_start:
+    new_start = _utc(updates.get("start_time", sched.start_time))
+    new_end = _utc(updates.get("end_time", sched.end_time))
+    if new_start and new_end and new_end <= new_start:
         raise HTTPException(status_code=422, detail="Schedule end_time must be after start_time")
     for k, v in updates.items():
         setattr(sched, k, v)

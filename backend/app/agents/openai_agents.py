@@ -1,7 +1,7 @@
 import asyncio
 import json
 from typing import Any, Dict, List, Optional
-from openai import AsyncOpenAI
+from openai import APIConnectionError, APIStatusError, AsyncOpenAI, AuthenticationError, RateLimitError
 
 from app.agents.prompts import (
     ASSISTANT_SYSTEM_PROMPT,
@@ -25,15 +25,28 @@ def _get_client() -> AsyncOpenAI:
 
 async def _call_json_agent(system_prompt: str, user_payload: Dict[str, Any], model: str) -> Dict[str, Any]:
     client = _get_client()
-    response = await client.chat.completions.create(
-        model=model,
-        temperature=0.3,
-        response_format={"type": "json_object"},
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": json.dumps(user_payload, default=str)},
-        ],
-    )
+    try:
+        response = await client.chat.completions.create(
+            model=model,
+            temperature=0.3,
+            response_format={"type": "json_object"},
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": json.dumps(user_payload, default=str)},
+            ],
+        )
+    except AuthenticationError as exc:
+        raise RuntimeError("OpenAI authentication failed. Check OPENAI_API_KEY in your environment.") from exc
+    except RateLimitError as exc:
+        msg = str(exc).lower()
+        if "insufficient_quota" in msg or "credit_balance_exhausted" in msg:
+            raise RuntimeError("OpenAI API quota/credits exhausted. Add billing credits on platform.openai.com.") from exc
+        raise RuntimeError("OpenAI rate limit reached. Please retry shortly.") from exc
+    except APIConnectionError as exc:
+        raise RuntimeError("Unable to reach OpenAI API. Check network connectivity.") from exc
+    except APIStatusError as exc:
+        raise RuntimeError(f"OpenAI API error (HTTP {exc.status_code}).") from exc
+
     content = response.choices[0].message.content or "{}"
     return json.loads(content)
 
@@ -148,11 +161,22 @@ async def run_event_assistant(
             messages.append({"role": h["role"], "content": h["content"]})
     messages.append({"role": "user", "content": message})
 
-    resp = await client.chat.completions.create(
-        model=settings.OPENAI_MODEL_ASSISTANT,
-        temperature=0.4,
-        messages=messages,
-    )
+    try:
+        resp = await client.chat.completions.create(
+            model=settings.OPENAI_MODEL_ASSISTANT,
+            temperature=0.4,
+            messages=messages,
+        )
+    except AuthenticationError as exc:
+        raise RuntimeError("OpenAI authentication failed. Check OPENAI_API_KEY in your environment.") from exc
+    except RateLimitError as exc:
+        msg = str(exc).lower()
+        if "insufficient_quota" in msg or "credit_balance_exhausted" in msg:
+            raise RuntimeError("OpenAI API quota/credits exhausted. Add billing credits on platform.openai.com.") from exc
+        raise RuntimeError("OpenAI rate limit reached. Please retry shortly.") from exc
+    except (APIConnectionError, APIStatusError) as exc:
+        raise RuntimeError("OpenAI Assistant request failed. Please try again.") from exc
+
     return {
         "reply": resp.choices[0].message.content or "",
         "model": settings.OPENAI_MODEL_ASSISTANT,

@@ -25,3 +25,6 @@ dependencies = [
 
 [tool.vercel]
 entrypoint = "backend.app.main:app"
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"

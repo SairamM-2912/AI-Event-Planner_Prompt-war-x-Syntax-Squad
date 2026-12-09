@@ -1,0 +1,14 @@
+{
+  "include": ["backend/app", "backend/tests"],
+  "exclude": ["backend/.venv", "frontend/node_modules", "**/__pycache__"],
+  "venvPath": "backend",
+  "venv": ".venv",
+  "pythonVersion": "3.13",
+  "extraPaths": ["backend"],
+  "executionEnvironments": [
+    {
+      "root": "backend",
+      "extraPaths": ["backend"]
+    }
+  ]
+}
