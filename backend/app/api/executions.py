@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime, timezone
 import json
+import os
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
@@ -124,6 +125,7 @@ async def generate_event_plan(
     db.commit()
     db.refresh(execution)
 
+    is_vercel = os.environ.get("VERCEL") == "1"
     if mode == "n8n":
         payload = {
             "execution_id": execution.id,
@@ -131,10 +133,17 @@ async def generate_event_plan(
             "user_id": current_user.id,
             "callback_base_url": settings.BACKEND_PUBLIC_URL.rstrip("/") + "/api/v1",
         }
-        background_tasks.add_task(_trigger_n8n_webhook, settings.N8N_WEBHOOK_INIT_URL, payload, execution.id)
+        if is_vercel:
+            await _trigger_n8n_webhook(settings.N8N_WEBHOOK_INIT_URL, payload, execution.id)
+        else:
+            background_tasks.add_task(_trigger_n8n_webhook, settings.N8N_WEBHOOK_INIT_URL, payload, execution.id)
     else:
-        background_tasks.add_task(_run_direct_background, execution.id, event.id, current_user.id)
+        if is_vercel:
+            await _run_direct_background(execution.id, event.id, current_user.id)
+        else:
+            background_tasks.add_task(_run_direct_background, execution.id, event.id, current_user.id)
 
+    db.refresh(execution)
     return execution
 
 
@@ -170,6 +179,7 @@ async def request_ai_modification(
     db.commit()
     db.refresh(execution)
 
+    is_vercel = os.environ.get("VERCEL") == "1"
     if mode == "n8n":
         n8n_payload = {
             "execution_id": execution.id,
@@ -178,12 +188,19 @@ async def request_ai_modification(
             "user_id": current_user.id,
             "callback_base_url": settings.BACKEND_PUBLIC_URL.rstrip("/") + "/api/v1",
         }
-        background_tasks.add_task(_trigger_n8n_webhook, settings.N8N_WEBHOOK_MODIFY_URL, n8n_payload, execution.id)
+        if is_vercel:
+            await _trigger_n8n_webhook(settings.N8N_WEBHOOK_MODIFY_URL, n8n_payload, execution.id)
+        else:
+            background_tasks.add_task(_trigger_n8n_webhook, settings.N8N_WEBHOOK_MODIFY_URL, n8n_payload, execution.id)
     else:
-        background_tasks.add_task(
-            _run_direct_background, execution.id, event.id, current_user.id, payload.instructions
-        )
+        if is_vercel:
+            await _run_direct_background(execution.id, event.id, current_user.id, payload.instructions)
+        else:
+            background_tasks.add_task(
+                _run_direct_background, execution.id, event.id, current_user.id, payload.instructions
+            )
 
+    db.refresh(execution)
     return execution
 
 
