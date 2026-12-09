@@ -1,0 +1,36 @@
+{
+  "name": "WF-06: Finalization & Delivery",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "wf06-trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url + '/webhooks/n8n/finalize' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "X-Webhook-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"execution_id\": $json.execution_id, \"mastermind_output\": $json.mastermind_output, \"workhorse_output\": $json.workhorse_output, \"audit_findings\": $json.audit_findings || [], \"correction_round\": $json.correction_round || 1, \"change_summary\": \"n8n Orchestrated Agent Trio Plan\" } }}"
+      },
+      "id": "wf06-finalize",
+      "name": "Finalize & Validate on Backend",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": { "main": [[{ "node": "Finalize & Validate on Backend", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "errorWorkflow": "WF-08: Error Handler" },
+  "active": false
+}

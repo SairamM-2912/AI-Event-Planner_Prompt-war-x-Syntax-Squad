@@ -1,0 +1,35 @@
+{
+  "name": "WF-08: Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "wf08-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.BACKEND_PUBLIC_URL || 'http://localhost:8000') + '/api/v1/webhooks/n8n/error' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "X-Webhook-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"execution_id\": $json.execution?.id || 'unknown', \"workflow_name\": $json.workflow?.name || 'n8n Workflow', \"error_message\": $json.execution?.error?.message || 'Unknown workflow error', \"error_details\": $json.execution?.error || {} } }}"
+      },
+      "id": "wf08-report",
+      "name": "Report Error to FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    }
+  ],
+  "connections": {
+    "Error Trigger": { "main": [[{ "node": "Report Error to FastAPI", "type": "main", "index": 0 }]] }
+  },
+  "active": false
+}

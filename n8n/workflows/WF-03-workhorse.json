@@ -1,0 +1,116 @@
+{
+  "name": "WF-03: Workhorse Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "wf03-trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url + '/webhooks/n8n/status' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "X-Webhook-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"execution_id\": $json.execution_id, \"current_agent\": \"Workhorse\", \"current_activity\": \"Generating schedule, budget, and checklist in parallel\", \"progress\": 45, \"log_agent\": \"Mastermind\", \"log_activity\": \"Strategic plan completed\", \"log_status\": \"completed\" } }}"
+      },
+      "id": "wf03-status",
+      "name": "Update Status: Workhorse Running",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Execute Workflow Trigger').first().json.callback_base_url + '/webhooks/n8n/agent-run/workhorse_scheduler' }}",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Webhook-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"event\": $('Execute Workflow Trigger').first().json.event, \"mastermind_output\": $('Execute Workflow Trigger').first().json.mastermind_output } }}"
+      },
+      "id": "wf03-sched",
+      "name": "Run Scheduler Module",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 140]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Execute Workflow Trigger').first().json.callback_base_url + '/webhooks/n8n/agent-run/workhorse_budget' }}",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Webhook-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"event\": $('Execute Workflow Trigger').first().json.event, \"mastermind_output\": $('Execute Workflow Trigger').first().json.mastermind_output } }}"
+      },
+      "id": "wf03-budget",
+      "name": "Run Budget Module",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Execute Workflow Trigger').first().json.callback_base_url + '/webhooks/n8n/agent-run/workhorse_checklist' }}",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Webhook-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"event\": $('Execute Workflow Trigger').first().json.event, \"mastermind_output\": $('Execute Workflow Trigger').first().json.mastermind_output } }}"
+      },
+      "id": "wf03-checklist",
+      "name": "Run Checklist Module",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 460]
+    },
+    {
+      "parameters": {
+        "jsCode": "const trigger = $('Execute Workflow Trigger').first().json;\nreturn [{ json: { ...trigger, correction_round: (trigger.correction_round || 0) + 1, workhorse_output: { scheduler: $('Run Scheduler Module').first().json, budget: $('Run Budget Module').first().json, checklist: $('Run Checklist Module').first().json } } }];"
+      },
+      "id": "wf03-merge",
+      "name": "Combine Workhorse Outputs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "workflowId": "={{ $vars.WF04_DEVILS_ADVOCATE_ID }}",
+        "options": { "waitForSubWorkflow": false }
+      },
+      "id": "wf03-trigger-wf04",
+      "name": "Trigger WF-04 Devil's Advocate",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [1180, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": { "main": [[{ "node": "Update Status: Workhorse Running", "type": "main", "index": 0 }]] },
+    "Update Status: Workhorse Running": {
+      "main": [[
+        { "node": "Run Scheduler Module", "type": "main", "index": 0 },
+        { "node": "Run Budget Module", "type": "main", "index": 0 },
+        { "node": "Run Checklist Module", "type": "main", "index": 0 }
+      ]]
+    },
+    "Run Scheduler Module": { "main": [[{ "node": "Combine Workhorse Outputs", "type": "main", "index": 0 }]] },
+    "Run Budget Module": { "main": [[{ "node": "Combine Workhorse Outputs", "type": "main", "index": 0 }]] },
+    "Run Checklist Module": { "main": [[{ "node": "Combine Workhorse Outputs", "type": "main", "index": 0 }]] },
+    "Combine Workhorse Outputs": { "main": [[{ "node": "Trigger WF-04 Devil's Advocate", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "errorWorkflow": "WF-08: Error Handler" },
+  "active": false
+}

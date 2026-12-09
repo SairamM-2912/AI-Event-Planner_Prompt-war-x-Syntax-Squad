@@ -1,0 +1,78 @@
+{
+  "name": "WF-02: Mastermind Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "wf02-trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url + '/webhooks/n8n/status' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "X-Webhook-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"execution_id\": $json.execution_id, \"execution_status\": \"running\", \"current_agent\": \"Mastermind\", \"current_activity\": \"Analyzing event requirements\", \"progress\": 15 } }}"
+      },
+      "id": "wf02-status-start",
+      "name": "Update Status: Mastermind Running",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Execute Workflow Trigger').first().json.callback_base_url + '/webhooks/n8n/agent-run/mastermind' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "X-Webhook-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"event\": $('Execute Workflow Trigger').first().json.event, \"feedback\": $('Execute Workflow Trigger').first().json.feedback || null } }}"
+      },
+      "id": "wf02-call-openai",
+      "name": "Run Mastermind Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const trigger = $('Execute Workflow Trigger').first().json;\nconst mastermind_output = $input.first().json;\nif (!mastermind_output.tasks || !Array.isArray(mastermind_output.tasks)) {\n  throw new Error('Mastermind returned invalid structure: missing tasks array');\n}\nreturn [{ json: { ...trigger, mastermind_output } }];"
+      },
+      "id": "wf02-validate",
+      "name": "Validate Mastermind Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 300]
+    },
+    {
+      "parameters": {
+        "workflowId": "={{ $vars.WF03_WORKHORSE_ID }}",
+        "options": { "waitForSubWorkflow": false }
+      },
+      "id": "wf02-trigger-wf03",
+      "name": "Trigger WF-03 Workhorse",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [1100, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": { "main": [[{ "node": "Update Status: Mastermind Running", "type": "main", "index": 0 }]] },
+    "Update Status: Mastermind Running": { "main": [[{ "node": "Run Mastermind Agent", "type": "main", "index": 0 }]] },
+    "Run Mastermind Agent": { "main": [[{ "node": "Validate Mastermind Output", "type": "main", "index": 0 }]] },
+    "Validate Mastermind Output": { "main": [[{ "node": "Trigger WF-03 Workhorse", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "errorWorkflow": "WF-08: Error Handler" },
+  "active": false
+}

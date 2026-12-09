@@ -1,0 +1,64 @@
+{
+  "name": "WF-01: Event Initialization",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agent-trio/init",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wf01-webhook",
+      "name": "Webhook Init Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const headers = $input.first().json.headers || {};\nconst expected = $env.N8N_WEBHOOK_SECRET;\nconst provided = headers['x-webhook-secret'] || headers['X-Webhook-Secret'];\nif (!expected || provided !== expected) {\n  throw new Error('Unauthorized webhook request');\n}\nconst body = $input.first().json.body;\nif (!body.execution_id || !body.event) {\n  throw new Error('Missing execution_id or event payload');\n}\nreturn [{ json: body }];"
+      },
+      "id": "wf01-validate",
+      "name": "Validate Secret & Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"accepted\": true, \"execution_id\": $json.execution_id } }}",
+        "options": { "responseCode": 202 }
+      },
+      "id": "wf01-respond",
+      "name": "Return Execution Reference",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "workflowId": "={{ $vars.WF02_MASTERMIND_ID }}",
+        "options": { "waitForSubWorkflow": false }
+      },
+      "id": "wf01-exec-wf02",
+      "name": "Trigger WF-02 Mastermind",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [680, 400]
+    }
+  ],
+  "connections": {
+    "Webhook Init Trigger": {
+      "main": [[{ "node": "Validate Secret & Payload", "type": "main", "index": 0 }]]
+    },
+    "Validate Secret & Payload": {
+      "main": [[
+        { "node": "Return Execution Reference", "type": "main", "index": 0 },
+        { "node": "Trigger WF-02 Mastermind", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "settings": { "errorWorkflow": "WF-08: Error Handler" },
+  "active": false
+}

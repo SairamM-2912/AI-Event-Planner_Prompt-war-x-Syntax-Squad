@@ -1,0 +1,97 @@
+{
+  "name": "WF-05: Correction Controller",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "wf05-trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst findings = data.audit_findings || [];\nconst actionable = findings.filter(f => ['critical', 'high'].includes(String(f.severity || '').toLowerCase()));\nconst round = data.correction_round || 1;\nconst needsCorrection = actionable.length > 0 && round < 3;\nreturn [{ json: { ...data, actionable, needsCorrection } }];"
+      },
+      "id": "wf05-eval",
+      "name": "Evaluate Findings & Round Limit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.needsCorrection }}", "value2": true }]
+        }
+      },
+      "id": "wf05-if",
+      "name": "Needs Correction & Round < 3?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url + '/webhooks/n8n/agent-run/workhorse' }}",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Webhook-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"event\": $json.event, \"mastermind_output\": $json.mastermind_output, \"feedback\": $json.actionable } }}"
+      },
+      "id": "wf05-regen",
+      "name": "Regenerate Affected Workhorse Plan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const prev = $('Evaluate Findings & Round Limit').first().json;\nreturn [{ json: { ...prev, correction_round: (prev.correction_round || 1) + 1, workhorse_output: $input.first().json } }];"
+      },
+      "id": "wf05-bump",
+      "name": "Increment Correction Round",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1160, 200]
+    },
+    {
+      "parameters": {
+        "workflowId": "={{ $vars.WF04_DEVILS_ADVOCATE_ID }}",
+        "options": { "waitForSubWorkflow": false }
+      },
+      "id": "wf05-reaudit",
+      "name": "Re-trigger WF-04 Audit",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [1380, 200]
+    },
+    {
+      "parameters": {
+        "workflowId": "={{ $vars.WF06_FINALIZE_ID }}",
+        "options": { "waitForSubWorkflow": false }
+      },
+      "id": "wf05-finalize",
+      "name": "Trigger WF-06 Finalization",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [940, 420]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": { "main": [[{ "node": "Evaluate Findings & Round Limit", "type": "main", "index": 0 }]] },
+    "Evaluate Findings & Round Limit": { "main": [[{ "node": "Needs Correction & Round < 3?", "type": "main", "index": 0 }]] },
+    "Needs Correction & Round < 3?": {
+      "main": [
+        [{ "node": "Regenerate Affected Workhorse Plan", "type": "main", "index": 0 }],
+        [{ "node": "Trigger WF-06 Finalization", "type": "main", "index": 0 }]
+      ]
+    },
+    "Regenerate Affected Workhorse Plan": { "main": [[{ "node": "Increment Correction Round", "type": "main", "index": 0 }]] },
+    "Increment Correction Round": { "main": [[{ "node": "Re-trigger WF-04 Audit", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "errorWorkflow": "WF-08: Error Handler" },
+  "active": false
+}

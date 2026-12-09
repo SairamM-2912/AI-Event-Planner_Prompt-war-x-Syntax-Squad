@@ -1,0 +1,74 @@
+{
+  "name": "WF-04: Devil's Advocate Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "wf04-trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_base_url + '/webhooks/n8n/status' }}",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Webhook-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"execution_id\": $json.execution_id, \"current_agent\": \"Devil's Advocate\", \"current_activity\": \"Auditing schedule, budget, and checklist\", \"progress\": 70, \"correction_round\": $json.correction_round || 1 } }}"
+      },
+      "id": "wf04-status",
+      "name": "Update Status: Auditing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Execute Workflow Trigger').first().json.callback_base_url + '/webhooks/n8n/agent-run/devils_advocate' }}",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Webhook-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"event\": $('Execute Workflow Trigger').first().json.event, \"mastermind_output\": $('Execute Workflow Trigger').first().json.mastermind_output, \"workhorse_output\": $('Execute Workflow Trigger').first().json.workhorse_output } }}"
+      },
+      "id": "wf04-audit",
+      "name": "Run Devil's Advocate Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const trigger = $('Execute Workflow Trigger').first().json;\nconst audit = $input.first().json;\nreturn [{ json: { ...trigger, audit_findings: audit.findings || [], audit_summary: audit.audit_summary || '' } }];"
+      },
+      "id": "wf04-pack",
+      "name": "Package Audit Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "workflowId": "={{ $vars.WF05_CORRECTION_ID }}",
+        "options": { "waitForSubWorkflow": false }
+      },
+      "id": "wf04-trigger-wf05",
+      "name": "Trigger WF-05 Correction Controller",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [1120, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": { "main": [[{ "node": "Update Status: Auditing", "type": "main", "index": 0 }]] },
+    "Update Status: Auditing": { "main": [[{ "node": "Run Devil's Advocate Agent", "type": "main", "index": 0 }]] },
+    "Run Devil's Advocate Agent": { "main": [[{ "node": "Package Audit Report", "type": "main", "index": 0 }]] },
+    "Package Audit Report": { "main": [[{ "node": "Trigger WF-05 Correction Controller", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "errorWorkflow": "WF-08: Error Handler" },
+  "active": false
+}
